@@ -1,0 +1,35 @@
+name: smoke-test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Syntax check
+        run: python -m compileall -q loghunter.py
+
+      - name: Run against sample log (text output)
+        run: python loghunter.py samples/access.log --format text --top 5 --no-color
+
+      - name: Build HTML + JSON report
+        run: |
+          python loghunter.py samples/access.log -o dist/report.html --json dist/result.json
+          test -s dist/report.html
+          test -s dist/result.json
+
+      - name: Assert report contains expected detections
+        run: |
+          grep -q "loghunter" dist/report.html
+          grep -q "SQLi" dist/report.html
+          grep -q "Log4j" dist/report.html
+          python -c "import json,sys;d=json.load(open('dist/result.json'));sys.exit(0 if d['summary']['suspicious_requests']>0 else 1)"
